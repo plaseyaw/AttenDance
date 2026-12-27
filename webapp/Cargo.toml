@@ -1,0 +1,11 @@
+[package]
+name = "webapp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+console_error_panic_hook = "0.1.7"
+gloo-net = "0.8.0"
+gloo-storage = "0.4.1"
+leptos = { version = "0.8", features = ["csr"] }
+serde = { version = "1.0.229", features = ["derive"] }

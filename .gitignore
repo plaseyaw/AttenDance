@@ -1,0 +1,5 @@
+presence.db
+/webapp/target
+/webapp/dist
+target
+.env
