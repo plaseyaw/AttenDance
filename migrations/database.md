@@ -1,43 +1,77 @@
-CREATE TABLE users (
-  id            INTEGER PRIMARY KEY,
-  name          TEXT NOT NULL,
-  email         TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  role          TEXT NOT NULL CHECK (role IN ('student', 'admin'))
-);
+# Struktur Database AttenDance
 
-CREATE TABLE subjects (
-  id   INTEGER PRIMARY KEY,
-  code TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL
-);
+Database sistem presensi *AttenDance* menggunakan *SQLite* dan terdiri dari *5 tabel utama* yang saling berelasi.
 
--- weekly recurring slot: weekday 1 = Monday ... 7 = Sunday, times are local "HH:MM"
-CREATE TABLE schedules (
-  id         INTEGER PRIMARY KEY,
-  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
-  weekday    INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7),
-  start_time TEXT NOT NULL,
-  end_time   TEXT NOT NULL
-);
+---
 
-CREATE TABLE enrollments (
-  student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
-  PRIMARY KEY (student_id, subject_id)
-);
+## 1. Daftar Tabel & Atribut
 
--- one row per student per class meeting (schedule + date)
--- student check-in creates 'pending'; admin sets the final status
-CREATE TABLE attendance (
-  id            INTEGER PRIMARY KEY,
-  student_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  schedule_id   INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
-  date          TEXT NOT NULL,                -- YYYY-MM-DD, local date
-  status        TEXT NOT NULL DEFAULT 'pending'
-                CHECK (status IN ('pending', 'present', 'absent', 'excused')),
-  checked_in_at TEXT,                         -- NULL when admin marks without a self check-in
-  confirmed_by  INTEGER REFERENCES users(id),
-  confirmed_at  TEXT,
-  UNIQUE (student_id, schedule_id, date)
-);
+### A. Tabel users
+Menyimpan data akun pengguna sistem (mahasiswa dan admin).
+
+| Kolom | Tipe Data | Keterangan / Constraint |
+| :--- | :--- | :--- |
+| id | INTEGER | *Primary Key* |
+| name | TEXT | NOT NULL — Nama lengkap pengguna |
+| email | TEXT | NOT NULL, UNIQUE — Email login pengguna |
+| password_hash | TEXT | NOT NULL — Kata sandi terenkripsi |
+| role | TEXT | NOT NULL, CHECK ('student' atau 'admin') |
+
+---
+
+### B. Tabel subjects
+Menyimpan data mata kuliah yang tersedia.
+
+| Kolom | Tipe Data | Keterangan / Constraint |
+| :--- | :--- | :--- |
+| id | INTEGER | *Primary Key* |
+| code | TEXT | NOT NULL, UNIQUE — Kode mata kuliah |
+| name | TEXT | NOT NULL — Nama mata kuliah |
+
+---
+
+### C. Tabel schedules
+Menyimpan jadwal pertemuan rutin mingguan untuk setiap mata kuliah.
+
+| Kolom | Tipe Data | Keterangan / Constraint |
+| :--- | :--- | :--- |
+| id | INTEGER | *Primary Key* |
+| subject_id | INTEGER | *Foreign Key* ke subjects(id) (ON DELETE CASCADE) |
+| weekday | INTEGER | NOT NULL, CHECK (1 = Senin s.d. 7 = Minggu) |
+| start_time | TEXT | NOT NULL — Jam mulai kelas (HH:MM) |
+| end_time | TEXT | NOT NULL — Jam selesai kelas (HH:MM) |
+
+---
+
+### D. Tabel enrollments
+Tabel penghubung (junction table) untuk relasi Many-to-Many antara mahasiswa dan mata kuliah yang diambil.
+
+| Kolom | Tipe Data | Keterangan / Constraint |
+| :--- | :--- | :--- |
+| student_id | INTEGER | *Composite Primary Key* & *Foreign Key* ke users(id) (ON DELETE CASCADE) |
+| subject_id | INTEGER | *Composite Primary Key* & *Foreign Key* ke subjects(id) (ON DELETE CASCADE) |
+
+---
+
+### E. Tabel attendance
+Mencatat status kehadiran mahasiswa pada setiap sesi jadwal kelas (unik per kombinasi student_id, schedule_id, dan date).
+
+| Kolom | Tipe Data | Keterangan / Constraint |
+| :--- | :--- | :--- |
+| id | INTEGER | *Primary Key* |
+| student_id | INTEGER | *Foreign Key* ke users(id) (ON DELETE CASCADE) |
+| schedule_id | INTEGER | *Foreign Key* ke schedules(id) (ON DELETE CASCADE) |
+| date | TEXT | NOT NULL — Tanggal pertemuan (YYYY-MM-DD) |
+| status | TEXT | NOT NULL, default 'pending', CHECK ('pending', 'present', 'absent', 'excused') |
+| checked_in_at | TEXT | Waktu mahasiswa melakukan self check-in (NULL jika langsung diisi admin) |
+| confirmed_by | INTEGER | *Foreign Key* ke users(id) — Admin yang memvalidasi kehadiran |
+| confirmed_at | TEXT | Waktu konfirmasi kehadiran oleh admin |
+
+---
+
+## 2. Ringkasan Relasi Antar Tabel
+
+1. *subjects $\rightarrow$ schedules (One-to-Many):* Satu mata kuliah dapat memiliki satu atau lebih jadwal pertemuan mingguan.
+2. *users $\leftrightarrow$ subjects (Many-to-Many melalui enrollments):* Satu mahasiswa dapat mengambil banyak mata kuliah, dan satu mata kuliah dapat diambil oleh banyak mahasiswa.
+3. *users $\rightarrow$ attendance (One-to-Many):* Satu mahasiswa memiliki banyak catatan kehadiran, dan satu admin dapat memvalidasi banyak kehadiran (confirmed_by).
+4. *schedules $\rightarrow$ attendance (One-to-Many):* Satu jadwal pertemuan mencatat banyak data presensi mahasiswa.
